@@ -181,7 +181,12 @@ func (o *OperatorOptions) RunOperator(ctx context.Context, controllerContext *co
 
 	statusController := status.NewClusterOperatorStatusController(
 		"config-operator",
-		relatedObjects(),
+		[]configv1.ObjectReference{
+			{Group: "operator.openshift.io", Resource: "configs", Name: "cluster"},
+			{Group: "", Resource: "namespaces", Name: "openshift-config"},
+			{Group: "", Resource: "namespaces", Name: "openshift-config-operator"},
+			{Group: "rbac.authorization.k8s.io", Resource: "clusterrolebindings", Name: "system:openshift:operator:openshift-config-operator"},
+		},
 		configClient.ConfigV1(),
 		configInformers.Config().V1().ClusterOperators(),
 		operatorClient,
