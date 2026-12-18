@@ -43,12 +43,15 @@ spec:
       - name: config
         configMap:
           name: openshift-config-operator-config
+      - name: tmp
+        emptyDir: {}
       initContainers:
         - name: openshift-api
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+            readOnlyRootFilesystem: true
           terminationMessagePolicy: FallbackToLogsOnError
           image: quay.io/openshift/origin-cluster-config-api:v4.0
           imagePullPolicy: IfNotPresent
@@ -72,6 +75,7 @@ spec:
           allowPrivilegeEscalation: false
           capabilities:
             drop: ["ALL"]
+          readOnlyRootFilesystem: true
         terminationMessagePolicy: FallbackToLogsOnError
         image: quay.io/openshift/origin-cluster-config-operator:v4.0
         imagePullPolicy: IfNotPresent
@@ -113,6 +117,8 @@ spec:
           name: available-featuregates
         - mountPath: /var/run/configmaps/config
           name: config
+        - mountPath: /tmp
+          name: tmp
         env:
         - name: IMAGE
           value: quay.io/openshift/origin-cluster-config-operator:v4.0
