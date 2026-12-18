@@ -40,12 +40,15 @@ spec:
       - name: available-featuregates
         emptyDir:
           sizeLimit: 100Mi
+      - name: tmp
+        emptyDir: {}
       initContainers:
         - name: openshift-api
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+            readOnlyRootFilesystem: true
           terminationMessagePolicy: FallbackToLogsOnError
           image: quay.io/openshift/origin-cluster-config-api:v4.0
           imagePullPolicy: IfNotPresent
@@ -69,6 +72,7 @@ spec:
           allowPrivilegeEscalation: false
           capabilities:
             drop: ["ALL"]
+          readOnlyRootFilesystem: true
         terminationMessagePolicy: FallbackToLogsOnError
         image: quay.io/openshift/origin-cluster-config-operator:v4.0
         imagePullPolicy: IfNotPresent
@@ -104,6 +108,8 @@ spec:
           name: serving-cert
         - mountPath: /available-featuregates
           name: available-featuregates
+        - mountPath: /tmp
+          name: tmp
         env:
         - name: IMAGE
           value: quay.io/openshift/origin-cluster-config-operator:v4.0
