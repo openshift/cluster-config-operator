@@ -299,7 +299,8 @@ func noopTransitions() []TransitionDescriptor {
 				PlatformStatus:         &configv1.PlatformStatus{Type: configv1.NonePlatformType},
 			},
 			To: configv1.InfrastructureSpec{
-				ControlPlaneTopology: configv1.HighlyAvailableTopologyMode,
+				ControlPlaneTopology:   configv1.HighlyAvailableTopologyMode,
+				InfrastructureTopology: configv1.HighlyAvailableTopologyMode,
 			},
 			PreflightValidators: nil,
 			UpdateStatus: func(infra *configv1.Infrastructure) {
@@ -873,4 +874,17 @@ func applicableTransitions(transitions []TransitionDescriptor, infra *configv1.I
 		}
 	}
 	return count
+}
+
+// newTestSNOToHAInfra returns an SNO Infrastructure carrying a complete
+// SNO-to-HA request: both spec topology fields set to HighlyAvailable.
+func newTestSNOToHAInfra(platformType configv1.PlatformType) *configv1.Infrastructure {
+	infra := newTestInfra(
+		configv1.HighlyAvailableTopologyMode,
+		configv1.SingleReplicaTopologyMode,
+		configv1.SingleReplicaTopologyMode,
+		platformType,
+	)
+	infra.Spec.InfrastructureTopology = configv1.HighlyAvailableTopologyMode
+	return infra
 }

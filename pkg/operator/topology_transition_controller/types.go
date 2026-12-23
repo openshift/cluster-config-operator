@@ -94,7 +94,8 @@ func buildSupportedTransitions(listers TransitionValidationListers) []Transition
 				PlatformStatus:         &configv1.PlatformStatus{Type: configv1.NonePlatformType},
 			},
 			To: configv1.InfrastructureSpec{
-				ControlPlaneTopology: configv1.HighlyAvailableTopologyMode,
+				ControlPlaneTopology:   configv1.HighlyAvailableTopologyMode,
+				InfrastructureTopology: configv1.HighlyAvailableTopologyMode,
 			},
 			PreflightValidators: []PreflightCheck{
 				{Type: "ControlPlaneNodeCountSatisfied", Validate: validateControlPlaneNodeCount(3, listers.NodeLister)},
