@@ -206,20 +206,26 @@ func completeFeatureGatesForCustom(defaultFeatureGates *features.FeatureGateEnab
 
 	enabled := []configv1.FeatureGateName{}
 	for _, forceEnabled := range forceEnabledList {
-		enabled = append(enabled, forceEnabled)
+		if !inListOfNames(enabled, forceEnabled) {
+			enabled = append(enabled, forceEnabled)
+		}
 	}
 	for _, defaultEnabled := range defaultFeatureGates.Enabled {
-		if !inListOfNames(forceDisabledList, defaultEnabled.FeatureGateAttributes.Name) {
+		if !inListOfNames(forceDisabledList, defaultEnabled.FeatureGateAttributes.Name) &&
+			!inListOfNames(enabled, defaultEnabled.FeatureGateAttributes.Name) {
 			enabled = append(enabled, defaultEnabled.FeatureGateAttributes.Name)
 		}
 	}
 
 	disabled := []configv1.FeatureGateName{}
 	for _, forceDisabled := range forceDisabledList {
-		disabled = append(disabled, forceDisabled)
+		if !inListOfNames(disabled, forceDisabled) {
+			disabled = append(disabled, forceDisabled)
+		}
 	}
 	for _, defaultDisabled := range defaultFeatureGates.Disabled {
-		if !inListOfNames(forceEnabledList, defaultDisabled.FeatureGateAttributes.Name) {
+		if !inListOfNames(forceEnabledList, defaultDisabled.FeatureGateAttributes.Name) &&
+			!inListOfNames(disabled, defaultDisabled.FeatureGateAttributes.Name) {
 			disabled = append(disabled, defaultDisabled.FeatureGateAttributes.Name)
 		}
 	}

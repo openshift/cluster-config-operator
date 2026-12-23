@@ -3,6 +3,7 @@ package featuregates
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -182,6 +183,136 @@ var testingFeatureSets = map[configv1.FeatureSet]*features.FeatureGateEnabledDis
 			},
 		},
 	},
+}
+
+func TestCompleteFeatureGatesForCustom(t *testing.T) {
+	defaultFeatureGates := &features.FeatureGateEnabledDisabled{
+		Enabled: []features.FeatureGateDescription{
+			{
+				FeatureGateAttributes: configv1.FeatureGateAttributes{
+					Name: "DefaultEnabledA",
+				},
+			},
+			{
+				FeatureGateAttributes: configv1.FeatureGateAttributes{
+					Name: "DefaultEnabledB",
+				},
+			},
+		},
+		Disabled: []features.FeatureGateDescription{
+			{
+				FeatureGateAttributes: configv1.FeatureGateAttributes{
+					Name: "DefaultDisabledA",
+				},
+			},
+			{
+				FeatureGateAttributes: configv1.FeatureGateAttributes{
+					Name: "DefaultDisabledB",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name             string
+		forceEnabled     []configv1.FeatureGateName
+		forceDisabled    []configv1.FeatureGateName
+		expectedEnabled  []configv1.FeatureGateName
+		expectedDisabled []configv1.FeatureGateName
+		expectedErr      string
+	}{
+		{
+			name:         "force-enable a Default-enabled gate",
+			forceEnabled: []configv1.FeatureGateName{"DefaultEnabledA"},
+			expectedEnabled: []configv1.FeatureGateName{
+				"DefaultEnabledA",
+				"DefaultEnabledB",
+			},
+			expectedDisabled: []configv1.FeatureGateName{
+				"DefaultDisabledA",
+				"DefaultDisabledB",
+			},
+		},
+		{
+			name:          "force-disable a Default-disabled gate",
+			forceDisabled: []configv1.FeatureGateName{"DefaultDisabledA"},
+			expectedEnabled: []configv1.FeatureGateName{
+				"DefaultEnabledA",
+				"DefaultEnabledB",
+			},
+			expectedDisabled: []configv1.FeatureGateName{
+				"DefaultDisabledA",
+				"DefaultDisabledB",
+			},
+		},
+		{
+			name:         "duplicate force-enabled gate",
+			forceEnabled: []configv1.FeatureGateName{"DefaultEnabledA", "DefaultEnabledA"},
+			expectedEnabled: []configv1.FeatureGateName{
+				"DefaultEnabledA",
+				"DefaultEnabledB",
+			},
+			expectedDisabled: []configv1.FeatureGateName{
+				"DefaultDisabledA",
+				"DefaultDisabledB",
+			},
+		},
+		{
+			name:          "override Default gate states",
+			forceEnabled:  []configv1.FeatureGateName{"DefaultDisabledA"},
+			forceDisabled: []configv1.FeatureGateName{"DefaultEnabledA"},
+			expectedEnabled: []configv1.FeatureGateName{
+				"DefaultDisabledA",
+				"DefaultEnabledB",
+			},
+			expectedDisabled: []configv1.FeatureGateName{
+				"DefaultEnabledA",
+				"DefaultDisabledB",
+			},
+		},
+		{
+			name:          "same gate enabled and disabled",
+			forceEnabled:  []configv1.FeatureGateName{"DefaultEnabledA"},
+			forceDisabled: []configv1.FeatureGateName{"DefaultEnabledA"},
+			expectedErr:   "trying to enable and disable",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			enabled, disabled, err := completeFeatureGatesForCustom(defaultFeatureGates, tt.forceEnabled, tt.forceDisabled)
+			if tt.expectedErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.expectedErr) {
+					t.Fatalf("expected error containing %q, got %v", tt.expectedErr, err)
+				}
+				if enabled != nil || disabled != nil {
+					t.Fatalf("expected nil feature gate lists on error, got enabled=%v disabled=%v", enabled, disabled)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(enabled, tt.expectedEnabled) {
+				t.Errorf("expected enabled=%v, got %v", tt.expectedEnabled, enabled)
+			}
+			if !reflect.DeepEqual(disabled, tt.expectedDisabled) {
+				t.Errorf("expected disabled=%v, got %v", tt.expectedDisabled, disabled)
+			}
+			for listName, featureGateNames := range map[string][]configv1.FeatureGateName{
+				"enabled":  enabled,
+				"disabled": disabled,
+			} {
+				seen := map[configv1.FeatureGateName]bool{}
+				for _, featureGateName := range featureGateNames {
+					if seen[featureGateName] {
+						t.Errorf("feature gate %q appears more than once in %s", featureGateName, listName)
+					}
+					seen[featureGateName] = true
+				}
+			}
+		})
+	}
 }
 
 func TestFeatureGateController_sync(t *testing.T) {
