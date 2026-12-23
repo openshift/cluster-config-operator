@@ -251,8 +251,8 @@ func describeRequestedTransition(infra *configv1.Infrastructure) string {
 // topology diverging from status. Such a state matches no descriptor and
 // would wedge reconciliation in UnsupportedTransition, so it is rejected
 // before any mutation. Spec fields left empty are allowed: the transition
-// determines their target, as with the omitted infrastructure target in
-// SNOToHACompact.
+// determines their target, as with the omitted control plane target in
+// InfrastructureSingleToHA.
 func validateTransitionConvergence(infra *configv1.Infrastructure, transition *TransitionDescriptor) error {
 	simulated := infra.DeepCopy()
 	transition.UpdateStatus(simulated)

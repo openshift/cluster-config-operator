@@ -15,12 +15,16 @@ import (
 )
 
 func snoInfra(specTopology configv1.TopologyMode) *configv1.Infrastructure {
-	return newTestInfra(
+	infra := newTestInfra(
 		specTopology,
 		configv1.SingleReplicaTopologyMode,
 		configv1.SingleReplicaTopologyMode,
 		configv1.NonePlatformType,
 	)
+	if specTopology != "" {
+		infra.Spec.InfrastructureTopology = specTopology
+	}
+	return infra
 }
 
 func readyFixture() *testFixture {
@@ -615,6 +619,35 @@ func TestSNOToHACompact(t *testing.T) {
 		assert.Equal(t, "UnsupportedTransition", cond.Reason)
 		assert.Contains(t, cond.Message, "is not supported")
 		assert.Contains(t, cond.Message, "platform=AWS")
+	})
+
+	t.Run("control-plane-only request is rejected", func(t *testing.T) {
+		// Only spec.controlPlaneTopology is set; spec.infrastructureTopology is empty.
+		infra := newTestInfra(
+			configv1.HighlyAvailableTopologyMode,
+			configv1.SingleReplicaTopologyMode,
+			configv1.SingleReplicaTopologyMode,
+			configv1.NonePlatformType,
+		)
+		ctrl := readyFixture().newController(infra, nil)
+
+		assert.NoError(t, ctrl.sync(context.TODO(), newTestSyncContext()))
+
+		_, status, _, _ := ctrl.operatorClient.GetOperatorState()
+		cond := v1helpers.FindOperatorCondition(status.Conditions, transitionProgressingCondition)
+		if !assert.NotNil(t, cond) {
+			return
+		}
+		assert.Equal(t, operatorv1.ConditionFalse, cond.Status)
+		assert.Equal(t, "UnsupportedTransition", cond.Reason)
+
+		// Nothing may change: the cluster must still be SNO.
+		updated, err := ctrl.infraClient.Get(context.TODO(), "cluster", metav1.GetOptions{})
+		if !assert.NoError(t, err) {
+			return
+		}
+		assert.Equal(t, configv1.SingleReplicaTopologyMode, updated.Status.ControlPlaneTopology)
+		assert.Equal(t, configv1.SingleReplicaTopologyMode, updated.Status.InfrastructureTopology)
 	})
 }
 

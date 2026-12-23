@@ -36,7 +36,7 @@ func TestSync(t *testing.T) {
 	})
 
 	t.Run("transition triggered sets conditions and updates status", func(t *testing.T) {
-		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
+		infra := newTestSNOToHAInfra(configv1.NonePlatformType)
 		ctrl := newTestController(infra, nil, nil, noopTransitions())
 
 		if !assert.NoError(t, ctrl.sync(context.TODO(), newTestSyncContext())) {
@@ -79,12 +79,10 @@ func TestSync(t *testing.T) {
 		assert.True(t, v1helpers.IsOperatorConditionFalse(status.Conditions, upgradeableCondition))
 	})
 
-	t.Run("conflicting infrastructure target is rejected without mutating status", func(t *testing.T) {
-		// SNO with controlPlane=HighlyAvailable requested but an explicit
-		// infrastructure=SingleReplica target: SNOToHACompact matches via its
-		// wildcard infrastructure target, but its updater sets infrastructure
-		// to HighlyAvailable, which would leave the explicit request diverging
-		// from status in a state no descriptor matches.
+	t.Run("mismatched SNO-to-HA pair is rejected without mutating status", func(t *testing.T) {
+		// SNO with controlPlane=HighlyAvailable but infrastructure=SingleReplica:
+		// the pair does not match SNOToHACompact's required {HA, HA} target, so
+		// the request is rejected as unsupported before any status mutation.
 		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
 		infra.Spec.InfrastructureTopology = configv1.SingleReplicaTopologyMode
 		ctrl := newTestController(infra, nil, nil, noopTransitions())
@@ -101,7 +99,7 @@ func TestSync(t *testing.T) {
 		}
 		assert.Equal(t, operatorv1.ConditionFalse, cond.Status)
 		assert.Equal(t, "UnsupportedTransition", cond.Reason)
-		assert.Contains(t, cond.Message, "spec.infrastructureTopology=SingleReplica conflicts with the transition target HighlyAvailable")
+		assert.Contains(t, cond.Message, "is not supported")
 		assert.True(t, v1helpers.IsOperatorConditionFalse(status.Conditions, upgradeableCondition))
 
 		// The transition must not be applied: status still matches the SNO state.
@@ -135,7 +133,7 @@ func TestSync(t *testing.T) {
 			},
 		}
 
-		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
+		infra := newTestSNOToHAInfra(configv1.NonePlatformType)
 		ctrl := newTestController(infra, nil, nil, failingTransitions)
 
 		assert.NoError(t, ctrl.sync(context.TODO(), newTestSyncContext()))
@@ -367,11 +365,12 @@ func TestSync(t *testing.T) {
 	})
 
 	t.Run("spec change during status update skips update and returns nil", func(t *testing.T) {
-		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
+		infra := newTestSNOToHAInfra(configv1.NonePlatformType)
 		ctrl := newTestController(infra, nil, nil, noopTransitions())
 
 		reverted := infra.DeepCopy()
 		reverted.Spec.ControlPlaneTopology = configv1.SingleReplicaTopologyMode
+		reverted.Spec.InfrastructureTopology = ""
 		_, updateErr := ctrl.infraClient.Update(context.TODO(), reverted, metav1.UpdateOptions{})
 		if !assert.NoError(t, updateErr) {
 			return
@@ -390,7 +389,7 @@ func TestSync(t *testing.T) {
 		// Simulates a controller restart where conditions were set to
 		// Progressing=True but the infra status update never completed,
 		// so spec != status still holds.
-		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
+		infra := newTestSNOToHAInfra(configv1.NonePlatformType)
 		ctrl := newTestController(infra, transitionInProgressConditions("SNOToHACompact"), nil, noopTransitions())
 
 		if !assert.NoError(t, ctrl.sync(context.TODO(), newTestSyncContext())) {
@@ -726,6 +725,17 @@ func TestMatchesSpec(t *testing.T) {
 			},
 			expected: true,
 		},
+		{
+			name: "required infrastructure topology rejects empty actual",
+			descriptor: configv1.InfrastructureSpec{
+				ControlPlaneTopology:   configv1.HighlyAvailableTopologyMode,
+				InfrastructureTopology: configv1.HighlyAvailableTopologyMode,
+			},
+			actual: configv1.InfrastructureSpec{
+				ControlPlaneTopology: configv1.HighlyAvailableTopologyMode,
+			},
+			expected: false,
+		},
 	}
 
 	for _, tc := range tests {
@@ -783,7 +793,7 @@ func TestFindTransition(t *testing.T) {
 	transitions := noopTransitions()
 
 	t.Run("matching transition found", func(t *testing.T) {
-		infra := newTestInfra(configv1.HighlyAvailableTopologyMode, configv1.SingleReplicaTopologyMode, configv1.SingleReplicaTopologyMode, configv1.NonePlatformType)
+		infra := newTestSNOToHAInfra(configv1.NonePlatformType)
 		td, err := findTransition(infra, transitions)
 		if !assert.NoError(t, err) {
 			return
